@@ -1,9 +1,8 @@
 import os
 import time
+import warnings
 from pathlib import Path
 from threading import Lock
-
-import warnings
 
 import joblib
 from fastapi import FastAPI
