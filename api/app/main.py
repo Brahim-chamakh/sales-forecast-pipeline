@@ -3,10 +3,13 @@ import time
 from pathlib import Path
 from threading import Lock
 
+import warnings
+
 import joblib
-import pandas as pd
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+
+warnings.filterwarnings("ignore", message="X does not have valid feature names")
 
 try:
     from azure.monitor.opentelemetry import configure_azure_monitor
@@ -68,10 +71,7 @@ def version():
 def predict(request: PredictRequest):
     start = time.perf_counter()
 
-    rows = pd.DataFrame(
-        [[getattr(p, col) for col in _feature_columns] for p in request.products],
-        columns=_feature_columns,
-    )
+    rows = [[getattr(p, col) for col in _feature_columns] for p in request.products]
     predictions = _model.predict(rows)
 
     forecasts = [

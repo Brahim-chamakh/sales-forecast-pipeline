@@ -145,7 +145,7 @@ def worker(msg: func.QueueMessage):
 
 
 @app.function_name(name="recent")
-@app.route(route="api/recent", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
+@app.route(route="recent", methods=["GET"], auth_level=func.AuthLevel.ANONYMOUS)
 def recent(req: func.HttpRequest) -> func.HttpResponse:
     container = _cosmos_container()
     items = list(

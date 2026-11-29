@@ -51,6 +51,8 @@ jobs:
           context: .
           file: api/Dockerfile
           push: true
+          provenance: false
+          sbom: false
           tags: |
             ghcr.io/${{ github.repository }}/api:latest
             ghcr.io/${{ github.repository }}/api:${{ github.sha }}
