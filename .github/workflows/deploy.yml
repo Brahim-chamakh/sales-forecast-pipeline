@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 env:
-  RESOURCE_GROUP: rg-projet-dscc
-  CONTAINER_APP_NAME: api-dscc
-  FUNCTION_APP_NAME: func-dscc
+  RESOURCE_GROUP: rg-projet-salesbc
+  CONTAINER_APP_NAME: api-salesbc
+  FUNCTION_APP_NAME: func-salesbc
 
 jobs:
   deploy:
@@ -24,7 +24,8 @@ jobs:
     environment: production
     steps:
       - uses: actions/checkout@v4
-
+      - name: Lowercase image name (GHCR requires lowercase)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/api" >> $GITHUB_ENV
       - name: Azure login (OIDC)
         uses: azure/login@v2
         with:
@@ -37,7 +38,7 @@ jobs:
           az containerapp update \
             --name ${{ env.CONTAINER_APP_NAME }} \
             --resource-group ${{ env.RESOURCE_GROUP }} \
-            --image ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+            --image ${{ env.IMAGE }}:${{ github.sha }}
 
       - name: Deploy Function App
         uses: Azure/functions-action@v1
