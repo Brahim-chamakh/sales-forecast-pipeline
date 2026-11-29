@@ -71,10 +71,11 @@ Work on your own branch. Your code reaches Azure only when it's merged into `mai
 The worker needs an API to call. Run Brahim's API on your PC:
 ```bash
 cd api
-python -m venv .venv && .venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements-dev.txt
-set MODEL_PATH=..\model\model-1.0.0.joblib
-uvicorn app.main:app --port 8000
+$env:MODEL_PATH = "..\model\model-1.0.0.joblib"
+python -m uvicorn app.main:app --port 8000
 ```
 Check http://localhost:8000/docs. You should see `/health`, `/version`, `/predict`, `/metrics`. Leave this terminal open.
 
@@ -156,7 +157,8 @@ Also in `dispatcher`, check the size **before** downloading (cheaper):
 2. In Storage Explorer → *Emulator* → create the containers `input`, `output`, `rejected` and the queue `inference-requests`.
 3. In the `functions` folder:
 ```bash
-python -m venv .venv && .venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate
 pip install -r requirements.txt
 func start
 ```
