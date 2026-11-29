@@ -1,0 +1,46 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  RESOURCE_GROUP: rg-projet-dscc
+  CONTAINER_APP_NAME: api-dscc
+  FUNCTION_APP_NAME: func-dscc
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Public repo: use a GitHub "production" environment with a required reviewer
+    # (see federated credential subject repo:<account>/<repo>:environment:production
+    # in infra/01_foundation.sh). Private repo: remove this line and keep the
+    # workflow_dispatch trigger above instead (README section "CI/CD and security").
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update Container App (ML API)
+        run: |
+          az containerapp update \
+            --name ${{ env.CONTAINER_APP_NAME }} \
+            --resource-group ${{ env.RESOURCE_GROUP }} \
+            --image ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+
+      - name: Deploy Function App
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.FUNCTION_APP_NAME }}
+          package: functions

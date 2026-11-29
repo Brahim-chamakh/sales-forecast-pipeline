@@ -1,0 +1,12 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "python",
+    "STORAGE_ACCOUNT_URL": "https://<account>.blob.core.windows.net",
+    "QUEUE_ACCOUNT_URL": "https://<account>.queue.core.windows.net",
+    "COSMOS_ACCOUNT_URL": "https://<cosmos-account>.documents.azure.com:443/",
+    "API_BASE_URL": "http://localhost:8000",
+    "DASHBOARD_ORIGIN": "https://<account>.z<n>.web.core.windows.net"
+  }
+}

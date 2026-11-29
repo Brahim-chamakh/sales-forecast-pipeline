@@ -1,0 +1,27 @@
+# Dataset (22 MB, download from UCI instead — see README)
+dataset/*.xlsx
+dataset/*.csv
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Azure Functions local dev
+functions/local.settings.json
+functions/.python_packages/
+functions/__azurite_db*__.json
+functions/__blobstorage__/
+functions/__queuestorage__/
+
+# Secrets / env
+.env
+*.env
+
+# OS / editor
+.DS_Store
+.vscode/
+*.ipynb_checkpoints/
