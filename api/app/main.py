@@ -6,6 +6,7 @@ from threading import Lock
 
 import joblib
 from fastapi import FastAPI
+from opentelemetry import metrics
 from pydantic import BaseModel, Field
 
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
@@ -27,6 +28,15 @@ _model = _artifact["model"]
 _model_version = _artifact["model_version"]
 _feature_columns = _artifact["feature_columns"]
 _model_load_ms = (time.perf_counter() - _load_start) * 1000
+
+# Custom OpenTelemetry metrics, exported to Application Insights (customMetrics table)
+_meter = metrics.get_meter("sales-forecast-api")
+_inference_counter = _meter.create_counter(
+    "inferences", unit="1", description="Number of product forecasts returned"
+)
+_latency_histogram = _meter.create_histogram(
+    "model_latency_ms", unit="ms", description="Model inference latency per /predict call"
+)
 
 _metrics_lock = Lock()
 _metrics = {"calls": 0, "total_latency_ms": 0.0}
@@ -80,6 +90,8 @@ def predict(request: PredictRequest):
     forecasts.sort(key=lambda f: f.predicted_units, reverse=True)
 
     elapsed_ms = (time.perf_counter() - start) * 1000
+    _inference_counter.add(len(forecasts), {"model_version": _model_version})
+    _latency_histogram.record(elapsed_ms, {"model_version": _model_version})
     with _metrics_lock:
         _metrics["calls"] += 1
         _metrics["total_latency_ms"] += elapsed_ms
