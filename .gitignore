@@ -25,3 +25,20 @@ functions/__queuestorage__/
 .DS_Store
 .vscode/
 *.ipynb_checkpoints/
+
+# Local Azurite data
+__azurite_db_queue_extent__.json
+__azurite_db_table__.json
+__azurite_db_blob__.json
+__blobstorage__/
+__queuestorage__/
+
+# Local dashboard testing files
+web/index_backup.html
+web/mock-recent.json
+
+# Local Azure Functions settings
+functions/local.settings.json
+
+__azurite_db_blob_extent__.json
+__azurite_db_queue__.json

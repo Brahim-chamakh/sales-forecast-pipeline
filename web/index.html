@@ -1,76 +1,236 @@
+
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Sales Forecast Dashboard</title>
+
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }
+  body {
+    font-family: system-ui, sans-serif;
+    margin: 2rem;
+    background: #0f172a;
+    color: #e2e8f0;
+  }
+
   h1 { font-size: 1.4rem; }
-  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-  th, td { text-align: left; padding: 0.5rem 0.75rem; border-bottom: 1px solid #334155; font-size: 0.9rem; }
-  th { color: #94a3b8; font-weight: 600; }
-  #chart-container { max-width: 900px; margin-top: 2rem; }
-  #status { color: #64748b; font-size: 0.85rem; }
+  h2 { font-size: 1.1rem; margin-top: 2rem; }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: 1rem;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid #334155;
+    font-size: 0.9rem;
+  }
+
+  th {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+
+  #chart-container {
+    max-width: 900px;
+    margin-top: 1.5rem;
+  }
+
+  #status {
+    color: #94a3b8;
+    font-size: 0.85rem;
+  }
+
+  .section {
+    margin-top: 2rem;
+  }
 </style>
 </head>
+
 <body>
+
   <h1>Next-week sales forecast — live inferences</h1>
-  <p id="status">Loading…</p>
-  <div id="chart-container"><canvas id="chart"></canvas></div>
-  <table>
-    <thead>
-      <tr><th>File</th><th>Top product</th><th>Predicted units</th><th>Model</th><th>Duration (ms)</th><th>Timestamp</th></tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
+  <p id="status">Loading...</p>
+
+  <!-- Latest file: product ranking -->
+  <div class="section">
+    <h2>Latest Forecast — Product Ranking</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Product ID</th>
+          <th>Predicted Units</th>
+        </tr>
+      </thead>
+      <tbody id="ranking-rows"></tbody>
+    </table>
+  </div>
+
+  <!-- Latest file: top 10 chart -->
+  <div class="section">
+    <h2>Top 10 products – expected units next week</h2>
+
+    <div id="chart-container">
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="section">
+    <h2>Inference History — Last 20 Files</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Top product</th>
+          <th>Predicted units</th>
+          <th>Model</th>
+          <th>Duration (ms)</th>
+          <th>Timestamp</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
 
   <script>
-    // Replace with the Function App's base URL after deployment, e.g.
-    // "https://func-<team>.azurewebsites.net"
+    // STEP 6 LOCAL TEST:
+    // true  = read mock-recent.json
+    // false = use the Azure Function API
+    const USE_MOCK_DATA = true;
+
+    // Replace with the Function App URL after deployment.
     const API_BASE = "FUNCTION_APP_URL";
+
     const REFRESH_MS = 30000;
 
     const ctx = document.getElementById("chart").getContext("2d");
+
     const chart = new Chart(ctx, {
       type: "bar",
-      data: { labels: [], datasets: [{ label: "Predicted units (top product per file)", data: [], backgroundColor: "#38bdf8" }] },
-      options: { scales: { y: { beginAtZero: true } } },
+      data: {
+        labels: [],
+        datasets: [{
+          label: "Predicted units",
+          data: [],
+          backgroundColor: "#38bdf8"
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            beginAtZero: true
+          }
+        }
+      }
     });
 
     async function refresh() {
       try {
-        const response = await fetch(`${API_BASE}/api/recent`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const items = await response.json();
+        let payload;
 
+        if (USE_MOCK_DATA) {
+          const response = await fetch("./mock-recent.json");
+
+          if (!response.ok) {
+            throw new Error(`Mock file HTTP ${response.status}`);
+          }
+
+          payload = await response.json();
+        } else {
+          const response = await fetch(`${API_BASE}/api/recent`);
+
+          if (!response.ok) {
+            throw new Error(`API HTTP ${response.status}`);
+          }
+
+          payload = await response.json();
+        }
+
+        // Accept either a direct array or { "items": [...] }.
+        const items = Array.isArray(payload)
+          ? payload
+          : (payload.items || []);
+
+        // The API returns the newest inference first.
+        const latest = items[0];
+
+        // Latest inference's product forecasts.
+        const forecasts = latest?.forecasts || [];
+
+        // Sort by predicted units, highest first.
+        const rankedForecasts = [...forecasts]
+          .sort((a, b) => Number(b.predicted_units) - Number(a.predicted_units))
+          .slice(0, 10);
+
+        // Update latest-file ranking table.
+        document.getElementById("ranking-rows").innerHTML =
+          rankedForecasts.map((forecast, index) => `
+            <tr>
+              <td>${index + 1}</td>
+              <td>${forecast.product_id ?? "-"}</td>
+              <td>${forecast.predicted_units ?? "-"}</td>
+            </tr>
+          `).join("");
+
+        // Update chart using the latest file's top 10 products.
+        chart.data.labels = rankedForecasts.map(
+          forecast => forecast.product_id ?? ""
+        );
+
+        chart.data.datasets[0].data = rankedForecasts.map(
+          forecast => Number(forecast.predicted_units) || 0
+        );
+
+        chart.update();
+
+        // Update history table.
         document.getElementById("rows").innerHTML = items
-          .map((item) => {
-            const top = item.topForecast || {};
-            return `<tr>
-              <td>${item.fileName ?? ""}</td>
-              <td>${top.product_id ?? "-"}</td>
-              <td>${top.predicted_units ?? "-"}</td>
-              <td>${item.modelVersion ?? "-"}</td>
-              <td>${item.durationMs ?? "-"}</td>
-              <td>${item.timestamp ?? "-"}</td>
-            </tr>`;
+          .slice(0, 20)
+          .map(item => {
+            const top = item.prediction || item.topForecast ||
+                        item.forecasts?.[0] || {};
+
+            return `
+              <tr>
+                <td>${item.fileName ?? ""}</td>
+                <td>${top.product_id ?? "-"}</td>
+                <td>${top.predicted_units ?? "-"}</td>
+                <td>${item.modelVersion ?? "-"}</td>
+                <td>${item.durationMs ?? "-"}</td>
+                <td>${item.timestamp ?? "-"}</td>
+              </tr>
+            `;
           })
           .join("");
 
-        chart.data.labels = items.map((item) => item.fileName ?? "").reverse();
-        chart.data.datasets[0].data = items.map((item) => item.topForecast?.predicted_units ?? 0).reverse();
-        chart.update();
+        document.getElementById("status").textContent =
+          `Last refreshed: ${new Date().toLocaleTimeString()} | ${items.length} inference(s)`;
 
-        document.getElementById("status").textContent = `Last refreshed: ${new Date().toLocaleTimeString()}`;
       } catch (err) {
-        document.getElementById("status").textContent = `Error loading /api/recent: ${err.message}`;
+        document.getElementById("status").textContent =
+          `Error loading dashboard: ${err.message}`;
+
+        console.error("Dashboard refresh failed:", err);
       }
     }
 
+    // Initial load.
     refresh();
+
+    // Automatic refresh every 30 seconds.
     setInterval(refresh, REFRESH_MS);
   </script>
+
 </body>
 </html>
