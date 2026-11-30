@@ -31,7 +31,7 @@ jobs:
         working-directory: api
         run: pytest -v
 
-    build-image:
+  build-image:
     needs: lint-and-test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
