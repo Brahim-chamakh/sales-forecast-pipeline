@@ -1,33 +1,38 @@
-# KQL queries (Application Insights / Log Analytics)
 
-Run these in the Application Insights resource (`appi-salesbc`) → Logs. Paste a screenshot of each result next to it in the README before submission.
+# KQL Queries – Application Insights
 
-## 1. Inferences per hour
+Project: Sales Forecast Pipeline
+Resource: appi-salesbc
 
-```kql
-customEvents
-| where name == "inference_completed"
-| summarize count() by bin(timestamp, 1h)
-| order by timestamp asc
-```
-
-## 2. 5 slowest files
+## 1. Predictions per hour
 
 ```kql
-customEvents
-| where name == "inference_completed"
-| extend durationMs = todouble(customMeasurements["durationMs"])
-| top 5 by durationMs desc
-| project timestamp, fileName = tostring(customDimensions["fileName"]), durationMs
+traces
+| where message startswith "inference_done"
+| summarize inferences = count() by bin(timestamp, 1h)
+| render timechart
 ```
 
-## 3. Distribution of HTTP response codes (API requests)
+Screenshot: `screenshots/kql-1.png`
+
+## 2. Five slowest files
+
+```kql
+traces
+| where message startswith "inference_done"
+| parse message with "inference_done file=" file " duration_ms=" duration_ms:double " products=" products:int
+| top 5 by duration_ms desc
+| project timestamp, file, duration_ms, products
+```
+
+Screenshot: `screenshots/kql-2.png`
+
+## 3. Successes and errors
 
 ```kql
 requests
-| where cloud_RoleName == "api"
-| summarize count() by resultCode
+| summarize count() by resultCode, success, cloud_RoleName
 | order by count_ desc
 ```
 
-Screenshots go in `docs/screenshots/kql-1.png`, `kql-2.png`, `kql-3.png` and are linked from the README.
+Screenshot: `screenshots/kql-3.png`
