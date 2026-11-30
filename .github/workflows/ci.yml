@@ -29,6 +29,8 @@ jobs:
 
       - name: Test (pytest)
         working-directory: api
+        env:
+          MODEL_PATH: ../model/model-1.0.0.joblib
         run: pytest -v
 
   build-image:
