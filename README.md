@@ -8,6 +8,10 @@ ranked, on a live dashboard.
 
 ## 1. Architecture
 
+![Architecture](docs/architecture.png)
+
+*Source of the diagram: `docs/architecture.html` (open in a browser to edit/re-export).* Text version:
+
 ```
 Blob Storage          Event Grid        Storage Queue        Function         ML API (Container Apps)
   input/        -->   + dispatcher -->  inference-requests -->  worker   -->   HTTPS /predict
@@ -129,10 +133,38 @@ func start
 }
 ```
 
+The dispatcher only reads `subject` (must contain `/containers/input/blobs/`), `data.url` (to get the blob name),
+`data.eTag` (passed on for idempotence) and `data.contentLength` (size check before downloading).
+
+<!-- TODO Mohaned: replace both examples with a real event / message copied from the dispatcher logs or Storage Explorer -->
+
 ### Example queue message (`inference-requests`)
 ```json
 {"blob_name": "batch-2026-11-29.csv", "etag": "0x8D...", "size": 2048, "timestamp": "2026-11-29T10:00:01Z"}
 ```
+The message is small on purpose: it only points to the file, and the worker downloads the CSV itself.
+It is sent Base64-encoded (`TextBase64EncodePolicy`), because the Functions queue trigger decodes Base64 by default:
+without it every message failed and ended in the poison queue.
+
+### What happens to each test file (`docs/samples/`)
+
+| File | Where it ends | Why |
+|---|---|---|
+| `batch-valid.csv` | `output/batch-valid.csv.json` + Cosmos DB + dashboard | All 5 columns, numeric values |
+| `batch-missing-column.csv` | `rejected/` (metadata `reason = missing columns: ['units_3w_ago', 'units_4w_ago']`) | Dispatcher column check |
+| `notes.txt` | `rejected/` (metadata `reason = unsupported extension: .txt`) | Dispatcher extension check |
+| `batch-bad-values.csv` | `inference-requests-poison` | See failure scenario below |
+
+### Failure scenario (retries + poison queue)
+
+`batch-bad-values.csv` has the right columns, so the dispatcher accepts it and queues it, but `units_1w_ago` contains `abc`:
+the worker's `float("abc")` raises an exception, the message becomes visible again after 30 s and is retried, and after
+5 failed attempts (`maxDequeueCount: 5` in `host.json`) Azure Functions moves it to `inference-requests-poison`, where it can be
+inspected without blocking the other files. Each failed attempt is a failed request in Application Insights, which is what
+made `alert-failed-requests` fire.
+
+Duplicates: the Cosmos DB document id is `blob name + ETag` and is written with `upsert_item`, so a retried or re-delivered message
+overwrites the same document instead of creating a second one; `output/` is also overwritten (`overwrite=True`).
 
 ## 7. Deploying to Azure
 
@@ -185,7 +217,35 @@ curl -X POST https://api-salesbc.blackwave-d05c95dd.switzerlandnorth.azurecontai
   The worker also logs `inference_done file=… duration_ms=… products=…` for each processed file.
 - **Alert:** metric alert `alert-failed-requests` (failed requests > 3 over 15 min) → email action group.
   It fired 3 times on 30 Nov 2026 when we uploaded `batch-bad-values.csv` (poison-queue scenario).
-- **3 KQL queries** with screenshots: `docs/kql-queries.md`.
+- **3 KQL queries** (full text and explanations in `docs/kql-queries.md`), run in `appi-salesbc` → Logs:
+
+  1. **Predictions per hour** – counts the worker's `inference_done` log lines per hour (throughput).
+     ```kusto
+     traces
+     | where message startswith "inference_done"
+     | summarize inferences = count() by bin(timestamp, 1h)
+     | render timechart
+     ```
+     ![KQL 1 – predictions per hour](docs/screenshots/kql-1.png)
+
+  2. **5 slowest files** – parses `duration_ms` out of the same log line (performance).
+     ```kusto
+     traces
+     | where message startswith "inference_done"
+     | parse message with "inference_done file=" file " duration_ms=" duration_ms:double " products=" products:int
+     | top 5 by duration_ms desc
+     | project timestamp, file, duration_ms, products
+     ```
+     ![KQL 2 – slowest files](docs/screenshots/kql-2.png)
+
+  3. **Successes vs errors** – requests per component, HTTP code and success flag (reliability); the failures on
+     `func-salesbc` are the worker's 5 attempts on `batch-bad-values.csv`.
+     ```kusto
+     requests
+     | summarize total = count() by cloud_RoleName, resultCode, success
+     | order by total desc
+     ```
+     ![KQL 3 – successes and errors](docs/screenshots/kql-3.png)
 
 ## 9. Costs and clean-up
 
