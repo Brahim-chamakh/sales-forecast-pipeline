@@ -61,20 +61,30 @@ docs/       time log, cost report, KQL queries, screenshots
 
 ## 4. Region choice
 
-Region: `<chosen-region>` — TODO: fill in after running `infra/01_foundation.sh` STEP 0 (must appear in both
-the subscription's "Allowed resource deployment regions" policy **and**
-`az functionapp list-flexconsumption-locations`).
+**Region: `switzerlandnorth`** (all resources).
+
+- The Azure for Students subscription only allows 5 regions (policy "Allowed resource deployment regions"):
+  `austriaeast`, `spaincentral`, `polandcentral`, `norwayeast`, `switzerlandnorth`.
+- All 5 also appear in `az functionapp list-flexconsumption-locations`.
+- We chose `switzerlandnorth`: closest mature region to Paris (latency), and every service we need is available there.
+  Cosmos DB was created first (PDF §3.2) and its Free Tier was accepted on the first try, which validated the region.
+- Backup region if a service had been refused: `norwayeast`.
 
 ## 5. Restrictions encountered (Azure for Students)
 
-| Restriction | Solution applied |
-|---|---|
-| TODO | TODO |
-
-(Fill in as you run `infra/01_foundation.sh` — see PDF section 3 for the expected list: region policy,
-no Entra ID admin rights, ACR Tasks unavailable, Static Web Apps region limits, Cosmos DB portal EUAP-only
-regions, Contributor cannot assign roles, etc. Record each one you actually hit, with the region/time in
-`docs/time-log.md`.)
+| # | Restriction / error | What we saw | Solution applied |
+|---|---|---|---|
+| 1 | Region policy | Only 5 allowed regions | Picked `switzerlandnorth`, present in both the policy list and the Flex Consumption list (§4) |
+| 2 | Function App creation | `Cannot change the site func-salesbc to the App Service Plan … due to hosting constraints` | The app already existed from an earlier run; reused it instead of re-creating it |
+| 3 | Container Apps environment in **Express** mode | Image pull failed (`Authentication failed when pulling container image`) even for a public GHCR image; `ExpressRevisionSuffixNotSupported` | Deleted the Express environment (subscription quota = 1 environment) and re-created a standard `ConsumptionOnly` environment linked to `log-salesbc` |
+| 4 | GHCR package not linked to the repo | CI push denied: `permission_denied: write_package` | Package settings → Manage Actions access → repo with **Write**; package made **public** so Container Apps pulls it without credentials |
+| 5 | OIDC subject format | `AADSTS700213: No matching federated identity record` – GitHub now sends `repo:Brahim-chamakh@169317347/sales-forecast-pipeline@1476599966:environment:production` | Added a second federated credential with that exact subject (the classic `repo:owner/repo:environment:production` one is kept) |
+| 6 | No Entra ID admin rights | Cannot create a service principal | GitHub deploys with a **user-assigned managed identity + federated credential**, Contributor on the resource group only |
+| 7 | Contributor cannot assign roles | Role assignments must be made by the owner | Brahim (subscription owner) assigned the Function App identity: Storage Blob Data Owner, Storage Queue Data Contributor, Cosmos DB Built-in Data Contributor |
+| 8 | Teammate access to data | Contributor on the RG was not enough to use the containers/queues in the portal | Added Storage Blob Data Contributor + Storage Queue Data Reader for Mohaned on the storage account |
+| 9 | Static Web Apps region limits | – | Dashboard hosted as a Blob Storage static website (`$web`), as recommended by the PDF |
+| 10 | ACR Tasks unavailable / ACR cost | – | Image built in GitHub Actions and published to GHCR (free) |
+| 11 | Cloud Shell cannot query App Insights directly | `Audience https://api.applicationinsights.io is not a supported MSI token audience` | Queried the Log Analytics workspace `log-salesbc` instead (same data, `App*` tables) |
 
 ## 6. Running locally
 
@@ -126,27 +136,56 @@ func start
 
 ## 7. Deploying to Azure
 
-1. As the subscription owner, run `infra/01_foundation.sh` in Cloud Shell (fill in `LOC` first — see
-   section 4). It creates the resource group, Cosmos DB, Storage (containers, queue, static website), Log
-   Analytics + App Insights, the Container Apps environment + API app, the Function App, role assignments,
-   and the GitHub OIDC managed identity.
-2. Add the printed `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` as GitHub repository secrets.
-3. Create a GitHub `production` environment with a required reviewer (public repo — see PDF section 4.6);
-   for a private repo, drop the `environment:` line in `deploy.yml` and trigger deploys via
-   `workflow_dispatch` instead.
-4. Deploy the Functions code once, then create the Event Grid subscription (commented out at the bottom of
-   `01_foundation.sh` — it needs the `dispatcher` endpoint to exist first).
-5. Edit `web/index.html`'s `API_BASE` constant to the Function App's URL, then upload it to the `$web`
-   container: `az storage blob upload --account-name <ST> -c '$web' -f web/index.html -n index.html`.
-6. Set up the budget ($25, alerts at 20/50/80%) in Cost Management → Budgets (portal).
-7. Set up one alert (error rate or p95 latency) with an email action group.
+Live endpoints:
+
+| Component | URL |
+|---|---|
+| ML API (Container Apps) | https://api-salesbc.blackwave-d05c95dd.switzerlandnorth.azurecontainerapps.io (`/health`, `/version`, `/predict`, `/metrics`) |
+| Function App | https://func-salesbc.azurewebsites.net (`/api/recent`) |
+| Dashboard | https://stsalesbcpipe.z1.web.core.windows.net/ |
+
+Steps (subscription owner, Azure Cloud Shell – Bash):
+
+1. **Foundation** – `infra/01_foundation.sh` (set `LOC=switzerlandnorth`): resource group (tags `projet=dscc`, `equipe=salesbc`),
+   Cosmos DB Free Tier first, storage (containers `input/ output/ rejected/ models/`, queue `inference-requests`, static website),
+   Log Analytics capped at 0.2 GB/day + Application Insights.
+2. **Budget** – Cost Management → Budgets on `rg-projet-salesbc`: €25 (≈ $27; alerts at 20/50/80 % keep us under $25).
+3. **Container Apps** – one `ConsumptionOnly` environment `cae-salesbc` (logs → `log-salesbc`), app `api-salesbc` from
+   `ghcr.io/brahim-chamakh/sales-forecast-pipeline/api`, 0.25 vCPU / 0.5 GiB, 0–2 replicas, external ingress on port 8000,
+   liveness + readiness probes on `/health`, `APPLICATIONINSIGHTS_CONNECTION_STRING` stored as a Container Apps secret,
+   `OTEL_SERVICE_NAME=api-salesbc`.
+4. **Function App** – `func-salesbc`, Flex Consumption, Python 3.12, 512 MB; system-assigned identity with Storage Blob Data Owner,
+   Storage Queue Data Contributor and Cosmos DB Built-in Data Contributor; app settings `STORAGE_ACCOUNT_URL`, `QUEUE_ACCOUNT_URL`,
+   `COSMOS_ACCOUNT_URL`, `API_BASE_URL`, `DASHBOARD_ORIGIN`; CORS restricted to the dashboard origin.
+5. **GitHub OIDC** – user-assigned identity `id-github-salesbc`, Contributor on the resource group only, federated credentials for the
+   `production` environment; GitHub secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (identifiers, no password);
+   GitHub environment `production` with a **required reviewer** (Brahim).
+6. **CI/CD** – `ci.yml` (every push/PR): ruff, pytest, image build + push to GHCR tagged `1.0.0`, commit SHA, `latest`.
+   `deploy.yml` runs **after CI succeeds on main**, waits for approval, logs in with OIDC, updates the Container App to the commit's image
+   and deploys `functions/` to the Flex Consumption app.
+7. **Event Grid** – subscription `blob-to-dispatcher` on the storage account, `Microsoft.Storage.BlobCreated`, subject filter
+   `/blobServices/default/containers/input/`, endpoint = `dispatcher` function (created after the first deployment).
+8. **Dashboard** – `web/index.html` uploaded to the `$web` container; it calls `/api/recent` every 30 s.
+
+Example call:
+
+```bash
+curl -X POST https://api-salesbc.blackwave-d05c95dd.switzerlandnorth.azurecontainerapps.io/predict \
+  -H "Content-Type: application/json" \
+  -d '{"products":[{"product_id":"85123A","units_1w_ago":120,"units_2w_ago":95,"units_3w_ago":110,"units_4w_ago":88}]}'
+# {"model_version":"1.0.0","forecasts":[{"product_id":"85123A","predicted_units":154.28}]}
+```
 
 ## 8. Observability
 
-- Application Insights (workspace-based, capped at 0.2 GB/day) connected to both the API and the Function App.
-- Custom metrics: number of inferences, model latency (via `/metrics` on the API and `durationMs` on each
-  Cosmos DB document).
-- 3 KQL queries with screenshots: `docs/kql-queries.md`.
+- One Log Analytics workspace `log-salesbc` (daily cap 0.2 GB) and one workspace-based Application Insights `appi-salesbc`,
+  connected to the Function App and to the API (Azure Monitor OpenTelemetry distro).
+- **Custom metrics (API, OpenTelemetry):** `inferences` (counter, number of product forecasts returned) and
+  `model_latency_ms` (histogram, latency of each `/predict` call), visible in `customMetrics` with `cloud_RoleName = "api-salesbc"`.
+  The worker also logs `inference_done file=… duration_ms=… products=…` for each processed file.
+- **Alert:** metric alert `alert-failed-requests` (failed requests > 3 over 15 min) → email action group.
+  It fired 3 times on 30 Nov 2026 when we uploaded `batch-bad-values.csv` (poison-queue scenario).
+- **3 KQL queries** with screenshots: `docs/kql-queries.md`.
 
 ## 9. Costs and clean-up
 
@@ -156,7 +195,9 @@ See `docs/cost-report.md`. After the defence: `az group delete -n rg-projet-sale
 
 ## 10. Team
 
-- **Brahim** — dataset, model, API, Functions, dashboard, CI/CD, infra script, docs (this repo).
-- **Teammate** — Azure Functions refinement/testing against the live API, dashboard polish, observability
-  (alert + KQL queries with screenshots), demo video editing. See the "Team split" message in project
-  history for the original task breakdown.
+| Member | Part |
+|---|---|
+| **Brahim Chamakh** | Dataset + model, FastAPI + tests + Docker, CI/CD (GHCR, OIDC, production approval), Azure foundation, Container Apps, Function App identity/settings, Event Grid, cost report |
+| **Mohaned Haddad** | Functions (dispatcher, worker, recent), dashboard, local + Azure pipeline tests (valid / rejected / poison), alert + action group, KQL queries, video |
+
+Time spent per session: `docs/time-log.md`.
