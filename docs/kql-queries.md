@@ -1,16 +1,25 @@
-# KQL queries (Application Insights)
 
-Run in **Application Insights `appi-salesbc` → Logs** (classic table names below).
-The same data is also in the Log Analytics workspace `log-salesbc` (tables `AppTraces`, `AppRequests`, `AppMetrics`).
-All 3 queries were checked against real data on 1 Dec 2026.
+# KQL Queries – Application Insights
 
-Screenshots: `docs/screenshots/kql-1.png`, `kql-2.png`, `kql-3.png`.
+Run these queries in **Application Insights `appi-salesbc` → Logs**.
 
-## 1. Inferences per hour
+The same data is also available in the Log Analytics workspace `log-salesbc` using the tables `AppTraces`, `AppRequests`, and `AppMetrics`.
 
-Each processed file writes the log line `inference_done file=… duration_ms=… products=…` (worker function).
+All three queries were checked against real data on 1 December 2026.
 
-```kql
+**Project:** Sales Forecast Pipeline  
+**Resource:** `appi-salesbc`
+
+**Screenshots:**
+- `docs/screenshots/kql-1.png`
+- `docs/screenshots/kql-2.png`
+- `docs/screenshots/kql-3.png`
+
+## 1. Predictions per hour
+
+Each processed file writes a log line containing `inference_done`, its filename, processing duration, and number of products.
+
+```kusto
 traces
 | where message startswith "inference_done"
 | summarize inferences = count() by bin(timestamp, 1h)
@@ -20,9 +29,11 @@ traces
 
 ![KQL 1](screenshots/kql-1.png)
 
-## 2. The 5 slowest files
+## 2. Five slowest files
 
-```kql
+This query identifies the five files with the longest processing times.
+
+```kusto
 traces
 | where message startswith "inference_done"
 | parse message with "inference_done file=" file " duration_ms=" duration_ms:double " products=" products:int
@@ -32,25 +43,27 @@ traces
 
 ![KQL 2](screenshots/kql-2.png)
 
-## 3. Distribution of HTTP codes / errors (API + functions)
+## 3. Distribution of HTTP codes and errors
 
-```kql
+This query summarizes HTTP requests by Function App/API role, result code, and success status.
+
+```kusto
 requests
-| summarize count() by cloud_RoleName, resultCode, success
-| order by count_ desc
+| summarize total = count() by cloud_RoleName, resultCode, success
+| order by total desc
 ```
 
-`success == false` rows on `func-salesbc` are the worker's failed attempts on `batch-bad-values.csv`
-(5 retries, then the message goes to `inference-requests-poison`): this is what fired the alert.
+Failed requests on `func-salesbc` include the worker's failed attempts when processing `batch-bad-values.csv`. After the configured retry limit, the message is moved to `inference-requests-poison`.
 
 ![KQL 3](screenshots/kql-3.png)
 
-## Bonus: custom metrics of the API
+## Bonus: Custom metrics of the API
 
-```kql
+```kusto
 customMetrics
 | where cloud_RoleName == "api-salesbc"
 | summarize total = sum(valueSum), calls = sum(valueCount) by name
 ```
 
-`inferences` = number of product forecasts returned, `model_latency_ms` = latency of each `/predict` call.
+- `inferences`: number of product forecasts returned.
+- `model_latency_ms`: latency of each `/predict` call.
