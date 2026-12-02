@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; }
+  h1 { font-size: 1.6rem; margin-bottom: 2rem; }
+  .card { background: #1e293b; border-radius: 10px; padding: 1.5rem 2rem; margin-bottom: 1.5rem; width: 640px; }
+  .card h2 { margin: 0 0 0.6rem 0; font-size: 1.05rem; color: #38bdf8; }
+  .card code { display: block; background: #0f172a; padding: 0.6rem 0.9rem; border-radius: 6px;
+               font-size: 0.95rem; color: #fca5a5; }
+  .count { font-size: 1.3rem; color: #facc15; font-weight: 700; }
+</style></head>
+<body>
+  <h1>Invalid files &rarr; rejected / poison queue</h1>
+  <div class="card">
+    <h2>az storage blob show -c rejected -n demo-invalid.txt --query metadata</h2>
+    <code>{ "reason": "unsupported extension: .txt" }</code>
+  </div>
+  <div class="card">
+    <h2>az storage message peek -q inference-requests-poison</h2>
+    <p>Messages currently in the poison queue: <span class="count">12</span>
+       (bad-values files that failed 5 retries each)</p>
+  </div>
+</body>
+</html>

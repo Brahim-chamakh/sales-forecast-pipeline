@@ -1,0 +1,136 @@
+1
+00:00:00,000 --> 00:00:05,616
+Hello, and welcome to our capstone project: an event-driven machine learning pipeline on Azure.
+
+2
+00:00:05,616 --> 00:00:11,232
+Here is how it works.
+
+3
+00:00:11,232 --> 00:00:16,848
+A shop uploads a CSV file with four weeks of sales history into Blob Storage.
+
+4
+00:00:16,848 --> 00:00:22,464
+Event Grid wakes up a dispatcher function, which checks the file is valid and puts a small message on a queue.
+
+5
+00:00:22,464 --> 00:00:28,080
+A worker function picks up that message, calls our machine learning API to get a forecast, and saves the result to Blob Storage and to Cosmos DB.
+
+6
+00:00:28,080 --> 00:00:33,696
+Finally, a dashboard shows the latest forecasts, refreshing every thirty seconds.
+
+7
+00:00:33,696 --> 00:00:39,312
+Everything in blue here runs serverless, so we only pay when a file is actually processed.
+
+8
+00:00:39,312 --> 00:00:45,750
+Our model predicts how many units of each product will sell next week, using the last four weeks as features.
+
+9
+00:00:45,750 --> 00:00:52,188
+We trained a gradient boosting regressor with a Poisson loss, since sales counts are never negative.
+
+10
+00:00:52,188 --> 00:00:58,626
+On eight weeks of unseen data, it reaches a mean error of about thirty-six units, fourteen percent better than simply repeating last week's sales.
+
+11
+00:00:58,626 --> 00:01:05,064
+The whole model is under two hundred kilobytes and predicts in a few milliseconds.
+
+12
+00:01:05,064 --> 00:01:11,152
+Now let's see continuous deployment in action.
+
+13
+00:01:11,152 --> 00:01:17,240
+We bump the API version number, add a matching test, and push to GitHub.
+
+14
+00:01:17,240 --> 00:01:23,328
+This triggers our CI pipeline: linting, six automated tests, and building a Docker image.
+
+15
+00:01:23,328 --> 00:01:29,416
+Once CI passes, a deploy workflow starts, but it waits here for manual approval — this protects our production environment from an accidental or unreviewed change.
+
+16
+00:01:29,416 --> 00:01:35,504
+Once approved, it logs in to Azure using OpenID Connect, with no secret stored in GitHub, and updates both the container app and the function app.
+
+17
+00:01:35,504 --> 00:01:41,592
+Calling the version endpoint now confirms the new version is live.
+
+18
+00:01:41,592 --> 00:01:47,338
+Let's upload a valid sales file directly to the input container, using the Azure CLI.
+
+19
+00:01:47,338 --> 00:01:53,083
+Event Grid detects the new blob immediately and triggers the dispatcher function, which validates the columns and queues it for inference.
+
+20
+00:01:53,083 --> 00:01:58,829
+Within a few seconds, the worker calls the model and writes the result.
+
+21
+00:01:58,829 --> 00:02:04,574
+Watching the dashboard, our new file appears at the top of the ranking, with its top ten products shown on the chart.
+
+22
+00:02:04,574 --> 00:02:10,320
+From upload to forecast, end to end, in just a few seconds.
+
+23
+00:02:10,320 --> 00:02:17,394
+Not every file is valid, so let's test that too.
+
+24
+00:02:17,394 --> 00:02:24,468
+First, a plain text file with the wrong extension — the dispatcher rejects it immediately and writes the reason as metadata on the blob in the rejected container.
+
+25
+00:02:24,468 --> 00:02:31,542
+Next, a file with the right columns but a bad value in one cell.
+
+26
+00:02:31,542 --> 00:02:38,616
+This one passes the dispatcher's checks, but the worker fails to parse it, retries, and after five attempts Azure Functions automatically moves it to a poison queue, so it never blocks the rest of the pipeline.
+
+27
+00:02:38,616 --> 00:02:47,408
+Everything in this pipeline is monitored with Application Insights.
+
+28
+00:02:47,408 --> 00:02:56,200
+Here are our three KQL queries: predictions processed per hour, the five slowest files, and successes versus errors by component — you can see the failed attempts from our poison-queue file a moment ago.
+
+29
+00:02:56,200 --> 00:03:04,992
+We also configured a metric alert that emails us whenever failed requests spike, and it fired exactly as expected during our testing, giving us confidence the pipeline will tell us when something breaks.
+
+30
+00:03:04,992 --> 00:03:09,970
+Finally, a word on cost.
+
+31
+00:03:09,970 --> 00:03:14,947
+Running on Azure for Students, we set a twenty-five euro budget with alerts at twenty, fifty and eighty percent.
+
+32
+00:03:14,947 --> 00:03:19,925
+Our container app scales down to zero replicas when idle, so there's no cost between uploads — you can see it here at zero.
+
+33
+00:03:19,925 --> 00:03:24,902
+After our oral defence, we'll run a clean-up script to delete every Azure resource within forty-eight hours.
+
+34
+00:03:24,902 --> 00:03:29,880
+Thank you for watching.
+
