@@ -19,7 +19,7 @@ try:
 except ImportError:
     pass
 
-API_VERSION = "1.0.1"
+API_VERSION = "1.0.2"
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "/app/model/model-1.0.0.joblib"))
 
 _load_start = time.perf_counter()

@@ -15,7 +15,7 @@ def test_version():
     response = client.get("/version")
     assert response.status_code == 200
     body = response.json()
-    assert body["api_version"] == "1.0.1"
+    assert body["api_version"] == "1.0.2"
     assert "model_version" in body
 
 
