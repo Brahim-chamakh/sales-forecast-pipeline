@@ -185,7 +185,9 @@ Steps (subscription owner, Azure Cloud Shell – Bash):
 3. **Container Apps** – one `ConsumptionOnly` environment `cae-salesbc` (logs → `log-salesbc`), app `api-salesbc` from
    `ghcr.io/brahim-chamakh/sales-forecast-pipeline/api`, 0.25 vCPU / 0.5 GiB, 0–2 replicas, external ingress on port 8000,
    liveness + readiness probes on `/health`, `APPLICATIONINSIGHTS_CONNECTION_STRING` stored as a Container Apps secret,
-   `OTEL_SERVICE_NAME=api-salesbc`.
+   `OTEL_SERVICE_NAME=api-salesbc`. Scales to 0 replicas when idle (no cost between uploads):
+
+   ![Scale to zero](docs/screenshots/scale-to-zero.png)
 4. **Function App** – `func-salesbc`, Flex Consumption, Python 3.12, 512 MB; system-assigned identity with Storage Blob Data Owner,
    Storage Queue Data Contributor and Cosmos DB Built-in Data Contributor; app settings `STORAGE_ACCOUNT_URL`, `QUEUE_ACCOUNT_URL`,
    `COSMOS_ACCOUNT_URL`, `API_BASE_URL`, `DASHBOARD_ORIGIN`; CORS restricted to the dashboard origin.
@@ -249,7 +251,12 @@ curl -X POST https://api-salesbc.blackwave-d05c95dd.switzerlandnorth.azurecontai
 
 ## 9. Costs and clean-up
 
-See `docs/cost-report.md`. After the defence: `az group delete -n rg-projet-salesbc --yes`, then
+See `docs/cost-report.md`. €25 budget on `rg-projet-salesbc` with alerts at 20/50/80 %:
+
+![Budget](screenshots/budget.png)
+![Budget details](screenshots/budget-details.png)
+
+After the defence: `az group delete -n rg-projet-salesbc --yes`, then
 `az group exists -n rg-projet-salesbc` (expect `false`) and `az group list -o table` (expect no leftover
 `DefaultResourceGroup-*`).
 
