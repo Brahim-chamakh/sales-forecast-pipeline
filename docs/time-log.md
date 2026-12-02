@@ -14,14 +14,14 @@ Capstone "Event-driven ML pipeline on Azure" - one line per work session (PDF se
 | 2026-11-30 | Brahim | Function App identity + roles + settings, Mohaned's access, GitHub OIDC identity + secrets + production approval, PR #1 review/merge, first automatic deploy, Event Grid, dashboard on $web | 1 h | AADSTS700213 (new GitHub OIDC subject format) -> added a matching federated credential; Contributor alone not enough for Mohaned to use storage -> added data roles |
 | 2026-12-01 | Brahim | Checks of the pipeline and telemetry (custom metrics, OTEL_SERVICE_NAME), README completed (region, restrictions, deployment, observability), working KQL queries, version 1.0.1 deployed to prove CI/CD | 1 h | Cloud Shell cannot query App Insights directly -> queried the Log Analytics workspace |
 | 2026-12-02 | Brahim | Clean-up of duplicate alert + action group, pending deploys approved/rejected, scale-to-zero screenshot | 0.25 h | - |
-| 2026-11-30 | Mohaned | Local setup (Python 3.12, Functions Core Tools, Azurite), functions dispatcher / worker / recent (Base64 queue messages, reused HTTP session + timeout, idempotent upsert, top-10 forecasts), local tests | _ h | |
-| 2026-11-30 | Mohaned | Dashboard: ranked product table + top-10 Chart.js chart, 30 s refresh, tested with mock data | _ h | |
-| 2026-11-30 | Mohaned | Azure end-to-end tests (valid -> output, missing column + .txt -> rejected, bad values -> poison queue), action group + alert, alert fired | _ h | |
-| 2026-12-01 | Mohaned | 3 KQL queries + screenshots, README pipeline sections, architecture diagram | _ h | First screenshots taken in App Insights Agent mode -> redone in the Logs query editor |
+| 2026-11-30 | Mohaned | Local setup (Python 3.12, Functions Core Tools, Azurite), functions dispatcher / worker / recent (Base64 queue messages, reused HTTP session + timeout, idempotent upsert, top-10 forecasts), local tests | 3 h | |
+| 2026-11-30 | Mohaned | Dashboard: ranked product table + top-10 Chart.js chart, 30 s refresh, tested with mock data | 2 h | |
+| 2026-11-30 | Mohaned | Azure end-to-end tests (valid -> output, missing column + .txt -> rejected, bad values -> poison queue), action group + alert, alert fired | 2 h | |
+| 2026-12-01 | Mohaned | 3 KQL queries + screenshots, README pipeline sections, architecture diagram | 1.5 h | First screenshots taken in App Insights Agent mode -> redone in the Logs query editor |
 
 ## Totals
 
 | Member | Total |
 |--------|-------|
 | Brahim | 8.5 h |
-| Mohaned | 4 h (split across his lines above) |
+| Mohaned | 8.5 h |
